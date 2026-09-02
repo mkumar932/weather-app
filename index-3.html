@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Field Weather</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#eef2f5;
+    --paper-card:#ffffff;
+    --ink:#1c2733;
+    --ink-soft:#5b6672;
+    --rule:#d7dee4;
+    --amber:#b9791f;
+    --amber-soft:#f4e6cf;
+    --teal:#2f6f5e;
+    --teal-soft:#dcece6;
+    --blue:#3b6ea5;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    min-height:100vh;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:'Inter',system-ui,sans-serif;
+    display:flex;
+    justify-content:center;
+    padding:28px 14px 60px;
+  }
+  main{
+    width:100%;
+    max-width:420px;
+  }
+  header{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    margin-bottom:18px;
+  }
+  h1{
+    font-family:'Fraunces',serif;
+    font-weight:500;
+    font-size:1.5rem;
+    margin:0;
+    letter-spacing:-0.01em;
+  }
+  .unit-toggle{
+    display:flex;
+    border:1px solid var(--rule);
+    border-radius:20px;
+    overflow:hidden;
+    font-size:0.8rem;
+  }
+  .unit-toggle button{
+    border:none;
+    background:transparent;
+    padding:6px 12px;
+    font:inherit;
+    color:var(--ink-soft);
+    cursor:pointer;
+  }
+  .unit-toggle button.active{
+    background:var(--ink);
+    color:#fff;
+  }
+  .search-row{
+    display:flex;
+    gap:8px;
+    margin-bottom:6px;
+  }
+  .search-row input{
+    flex:1;
+    padding:11px 13px;
+    border:1px solid var(--rule);
+    border-radius:10px;
+    font:inherit;
+    font-size:0.95rem;
+    background:var(--paper-card);
+    color:var(--ink);
+  }
+  .search-row input:focus{
+    outline:2px solid var(--blue);
+    outline-offset:1px;
+  }
+  .icon-btn, .search-row button{
+    border:1px solid var(--rule);
+    background:var(--paper-card);
+    border-radius:10px;
+    padding:0 14px;
+    font:inherit;
+    font-size:0.9rem;
+    color:var(--ink);
+    cursor:pointer;
+  }
+  .icon-btn{ padding:0 12px; font-size:1.05rem; }
+  .icon-btn:active, .search-row button:active{ transform:translateY(1px); }
+  .location-line{
+    font-size:0.85rem;
+    color:var(--ink-soft);
+    margin:2px 2px 22px;
+    min-height:1.1em;
+  }
+
+  .status-line{
+    font-size:0.8rem;
+    color:var(--ink-soft);
+    text-align:center;
+    padding:40px 0;
+  }
+
+  .now-block{
+    display:flex;
+    align-items:flex-end;
+    justify-content:space-between;
+    padding-bottom:18px;
+    border-bottom:1px solid var(--rule);
+    margin-bottom:18px;
+  }
+  .temp-num{
+    font-family:'Fraunces',serif;
+    font-weight:400;
+    font-size:5rem;
+    line-height:0.9;
+    letter-spacing:-0.02em;
+  }
+  .temp-num sup{
+    font-size:2rem;
+    top:-2.6em;
+  }
+  .now-meta{
+    text-align:right;
+  }
+  .condition{
+    font-size:1.05rem;
+    font-weight:500;
+  }
+  .feels-like{
+    font-size:0.85rem;
+    color:var(--ink-soft);
+    margin-top:2px;
+  }
+  .hi-lo{
+    font-size:0.8rem;
+    color:var(--ink-soft);
+    margin-top:6px;
+  }
+
+  section.need{
+    padding:16px 0;
+    border-bottom:1px solid var(--rule);
+  }
+  section.need:last-of-type{ border-bottom:none; }
+  .need-label{
+    font-size:0.72rem;
+    letter-spacing:0.04em;
+    color:var(--ink-soft);
+    margin-bottom:6px;
+  }
+  .need-row{
+    display:flex;
+    gap:12px;
+    align-items:flex-start;
+  }
+  .need-icon{
+    font-size:1.5rem;
+    line-height:1;
+    width:32px;
+    flex-shrink:0;
+    text-align:center;
+  }
+  .need-headline{
+    font-size:1.02rem;
+    font-weight:600;
+    margin-bottom:2px;
+  }
+  .need-detail{
+    font-size:0.88rem;
+    color:var(--ink-soft);
+    line-height:1.4;
+  }
+  .badge{
+    display:inline-block;
+    font-size:0.72rem;
+    font-weight:600;
+    padding:2px 9px;
+    border-radius:20px;
+    margin-top:6px;
+  }
+  .badge.warn{ background:var(--amber-soft); color:var(--amber); }
+  .badge.ok{ background:var(--teal-soft); color:var(--teal); }
+
+  .hour-scroller{
+    display:flex;
+    gap:8px;
+    overflow-x:auto;
+    margin-top:12px;
+    padding-bottom:4px;
+    -webkit-overflow-scrolling:touch;
+  }
+  .hour-chip{
+    flex-shrink:0;
+    min-width:56px;
+    text-align:center;
+    padding:9px 6px;
+    border-radius:10px;
+    border:1px solid var(--rule);
+    background:var(--paper-card);
+    font-size:0.75rem;
+    color:var(--ink-soft);
+  }
+  .hour-chip.best{
+    border-color:var(--teal);
+    background:var(--teal-soft);
+    color:var(--teal);
+    font-weight:600;
+  }
+  .hour-chip .h-time{ font-size:0.7rem; }
+  .hour-chip .h-temp{ font-size:0.95rem; color:var(--ink); font-weight:600; margin:2px 0; }
+  .hour-chip.best .h-temp{ color:var(--teal); }
+
+  footer{
+    margin-top:22px;
+    font-size:0.72rem;
+    color:var(--ink-soft);
+    line-height:1.5;
+  }
+  footer a{ color:var(--ink-soft); }
+</style>
+</head>
+<body>
+<main>
+
+  <header>
+    <h1>Field Weather</h1>
+    <div class="unit-toggle">
+      <button id="unitF" class="active">°F</button>
+      <button id="unitC">°C</button>
+    </div>
+  </header>
+
+  <div class="search-row">
+    <input id="cityInput" type="text" placeholder="Search a city…" autocomplete="off">
+    <button class="icon-btn" id="locBtn" title="Use my location">⌖</button>
+    <button id="searchBtn">Search</button>
+  </div>
+  <div class="location-line" id="locationLine">Finding you…</div>
+
+  <div id="statusLine" class="status-line" style="display:none;"></div>
+
+  <div id="app" style="display:none;">
+
+    <div class="now-block">
+      <div class="temp-num" id="tempNum">--<sup id="tempUnit">°F</sup></div>
+      <div class="now-meta">
+        <div class="condition" id="conditionText">--</div>
+        <div class="feels-like" id="feelsLike">Feels like --</div>
+        <div class="hi-lo" id="hiLo">High / Low --</div>
+      </div>
+    </div>
+
+    <section class="need">
+      <div class="need-label">RAINCOAT CHECK — NEXT FEW HOURS</div>
+      <div class="need-row">
+        <div class="need-icon" id="rainIcon">☔</div>
+        <div>
+          <div class="need-headline" id="rainHeadline">--</div>
+          <div class="need-detail" id="rainDetail">--</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="need">
+      <div class="need-label">WHAT TO WEAR</div>
+      <div class="need-row">
+        <div class="need-icon" id="outfitIcon">🧥</div>
+        <div>
+          <div class="need-headline" id="outfitHeadline">--</div>
+          <div class="need-detail" id="outfitDetail">Based on how it actually feels outside, not just the number.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="need">
+      <div class="need-label">BEST TIME FOR A WALK — TODAY</div>
+      <div class="need-row">
+        <div class="need-icon" id="walkIcon">🚶</div>
+        <div>
+          <div class="need-headline" id="walkHeadline">--</div>
+          <div class="need-detail" id="walkDetail">--</div>
+        </div>
+      </div>
+      <div class="hour-scroller" id="hourScroller"></div>
+    </section>
+
+  </div>
+
+  <footer>
+    Weather data from <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>.
+    Umbrella, outfit, and walk-time suggestions are estimates from current conditions, not official forecasts or alerts.
+  </footer>
+
+</main>
+
+<script>
+let unit = 'F'; // F or C
+let lastData = null; // cached weather payload for unit re-render
+
+const el = id => document.getElementById(id);
+
+el('unitF').onclick = () => setUnit('F');
+el('unitC').onclick = () => setUnit('C');
+el('locBtn').onclick = useMyLocation;
+el('searchBtn').onclick = () => searchCity(el('cityInput').value);
+el('cityInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') searchCity(el('cityInput').value);
+});
+
+function setUnit(u){
+  unit = u;
+  el('unitF').classList.toggle('active', u === 'F');
+  el('unitC').classList.toggle('active', u === 'C');
+  if (lastData) render(lastData);
+}
+
+function cToF(c){ return c * 9/5 + 32; }
+function fmtTemp(c){
+  const v = unit === 'F' ? cToF(c) : c;
+  return Math.round(v);
+}
+
+function setStatus(msg, show){
+  el('statusLine').style.display = show ? 'block' : 'none';
+  el('statusLine').textContent = msg;
+  el('app').style.display = show ? 'none' : 'block';
+}
+
+// --- Weather code interpretation ---
+function describeCode(code){
+  const map = {
+    0:['Clear sky','☀️'], 1:['Mostly clear','🌤️'], 2:['Partly cloudy','⛅'], 3:['Overcast','☁️'],
+    45:['Fog','🌫️'], 48:['Freezing fog','🌫️'],
+    51:['Light drizzle','🌦️'], 53:['Drizzle','🌦️'], 55:['Heavy drizzle','🌧️'],
+    56:['Freezing drizzle','🌧️'], 57:['Freezing drizzle','🌧️'],
+    61:['Light rain','🌧️'], 63:['Rain','🌧️'], 65:['Heavy rain','🌧️'],
+    66:['Freezing rain','🌧️'], 67:['Freezing rain','🌧️'],
+    71:['Light snow','🌨️'], 73:['Snow','🌨️'], 75:['Heavy snow','❄️'], 77:['Snow grains','🌨️'],
+    80:['Rain showers','🌦️'], 81:['Rain showers','🌧️'], 82:['Violent showers','⛈️'],
+    85:['Snow showers','🌨️'], 86:['Snow showers','❄️'],
+    95:['Thunderstorm','⛈️'], 96:['Thunderstorm w/ hail','⛈️'], 99:['Severe thunderstorm','⛈️']
+  };
+  return map[code] || ['Unknown', '🌡️'];
+}
+function isWetCode(code){
+  return [51,53,55,56,57,61,63,65,66,67,80,81,82,95,96,99].includes(code);
+}
+
+// --- Location handling ---
+function useMyLocation(){
+  el('locationLine').textContent = 'Finding you…';
+  if (!navigator.geolocation){
+    el('locationLine').textContent = 'Location not supported — search a city instead.';
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const { latitude, longitude } = pos.coords;
+    let name = `${latitude.toFixed(2)}, ${longitude.toFixed(2)}`;
+    try {
+      const r = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`);
+      const j = await r.json();
+      if (j.city || j.locality) name = `${j.city || j.locality}, ${j.principalSubdivision || j.countryName}`;
+    } catch(e) { /* fall back to coords label */ }
+    el('locationLine').textContent = name;
+    loadWeather(latitude, longitude);
+  }, err => {
+    el('locationLine').textContent = 'Location denied — search a city instead.';
+    setStatus('Search for a city above to get started.', true);
+  });
+}
+
+async function searchCity(query){
+  if (!query.trim()) return;
+  el('locationLine').textContent = 'Searching…';
+  try{
+    const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=1`);
+    const j = await r.json();
+    if (!j.results || !j.results.length){
+      el('locationLine').textContent = `No results for "${query}".`;
+      return;
+    }
+    const place = j.results[0];
+    const label = [place.name, place.admin1, place.country].filter(Boolean).join(', ');
+    el('locationLine').textContent = label;
+    loadWeather(place.latitude, place.longitude);
+  } catch(e){
+    el('locationLine').textContent = 'Search failed — check your connection.';
+  }
+}
+
+// --- Weather fetch ---
+async function loadWeather(lat, lon){
+  setStatus('Checking…', true);
+  try{
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+      `&current=temperature_2m,apparent_temperature,weather_code` +
+      `&hourly=temperature_2m,apparent_temperature,precipitation_probability,weather_code,uv_index` +
+      `&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset` +
+      `&timezone=auto&forecast_days=2`;
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('bad response');
+    const data = await r.json();
+    lastData = data;
+    render(data);
+    setStatus('', false);
+  } catch(e){
+    setStatus('Could not load weather. Check your connection and try again.', true);
+  }
+}
+
+function render(data){
+  const cur = data.current;
+  const [condText, condIcon] = describeCode(cur.weather_code);
+
+  el('tempNum').innerHTML = `${fmtTemp(cur.temperature_2m)}<sup id="tempUnit">°${unit}</sup>`;
+  el('conditionText').textContent = `${condIcon} ${condText}`;
+  el('feelsLike').textContent = `Feels like ${fmtTemp(cur.apparent_temperature)}°`;
+
+  const todayHi = data.daily.temperature_2m_max[0];
+  const todayLo = data.daily.temperature_2m_min[0];
+  el('hiLo').textContent = `High ${fmtTemp(todayHi)}° / Low ${fmtTemp(todayLo)}°`;
+
+  renderUmbrella(data);
+  renderOutfit(cur, data);
+  renderWalk(data);
+}
+
+// Need 2: raincoat / umbrella check for the next few hours
+function renderUmbrella(data){
+  const now = new Date();
+  const times = data.hourly.time.map(t => new Date(t));
+  let startIdx = times.findIndex(t => t >= now);
+  if (startIdx < 0) startIdx = 0;
+  const nextHours = 6;
+  const probs = data.hourly.precipitation_probability.slice(startIdx, startIdx + nextHours);
+  const codes = data.hourly.weather_code.slice(startIdx, startIdx + nextHours);
+  const maxProb = Math.max(...probs, 0);
+  const anyWet = codes.some(isWetCode);
+
+  if (maxProb >= 50 || anyWet){
+    el('rainIcon').textContent = '☔';
+    el('rainHeadline').textContent = 'Bring a raincoat';
+    el('rainDetail').innerHTML = `Up to ${maxProb}% chance of rain in the next ${nextHours} hours. <span class="badge warn">Bring it</span>`;
+  } else if (maxProb >= 25){
+    el('rainIcon').textContent = '🌂';
+    el('rainHeadline').textContent = 'Maybe pack it, just in case';
+    el('rainDetail').innerHTML = `Around ${maxProb}% chance of rain in the next ${nextHours} hours. <span class="badge warn">Your call</span>`;
+  } else {
+    el('rainIcon').textContent = '🧢';
+    el('rainHeadline').textContent = 'No raincoat needed';
+    el('rainDetail').innerHTML = `Only ${maxProb}% chance of rain in the next ${nextHours} hours. <span class="badge ok">Clear</span>`;
+  }
+}
+
+// Custom need 1: what to wear, based on feels-like temp (kept in °C internally)
+function renderOutfit(cur, data){
+  const feelsC = cur.apparent_temperature;
+  const now = new Date();
+  const times = data.hourly.time.map(t => new Date(t));
+  let idx = times.findIndex(t => t >= now);
+  if (idx < 0) idx = 0;
+  const soonWet = data.hourly.weather_code.slice(idx, idx + 3).some(isWetCode);
+
+  let icon, headline;
+  if (feelsC < 0){ icon = '🧣'; headline = 'Heavy coat, hat, and gloves'; }
+  else if (feelsC < 8){ icon = '🧥'; headline = 'Warm coat, layer underneath'; }
+  else if (feelsC < 15){ icon = '👕'; headline = 'Light jacket or hoodie'; }
+  else if (feelsC < 23){ icon = '👕'; headline = 'T-shirt is fine, maybe a light layer'; }
+  else { icon = '🩳'; headline = 'T-shirt and shorts weather'; }
+
+  if (soonWet) headline += ' — grab a rain jacket too';
+
+  el('outfitIcon').textContent = icon;
+  el('outfitHeadline').textContent = headline;
+  el('outfitDetail').textContent = `Feels like ${fmtTemp(feelsC)}° right now — clothing call is based on that, not the raw temperature.`;
+}
+
+// Custom need 2: best time to go for a walk today
+function renderWalk(data){
+  const now = new Date();
+  const times = data.hourly.time.map(t => new Date(t));
+  let startIdx = times.findIndex(t => t >= now);
+  if (startIdx < 0) startIdx = 0;
+
+  const sunrise = new Date(data.daily.sunrise[0]);
+  const sunset = new Date(data.daily.sunset[0]);
+  const windowEnd = Math.min(startIdx + 12, times.length);
+
+  let best = null;
+  const chips = [];
+
+  for (let i = startIdx; i < windowEnd; i++){
+    const t = times[i];
+    const feels = data.hourly.apparent_temperature[i];
+    const precip = data.hourly.precipitation_probability[i];
+    const uv = data.hourly.uv_index[i];
+    const daylight = t >= sunrise && t <= sunset;
+
+    // comfort score: closer to ~19C feels-like is best, penalize rain chance and high UV
+    const score = -Math.abs(feels - 19) - precip * 0.12 - uv * 1.2 - (daylight ? 0 : 6);
+
+    chips.push({ t, feels, precip, uv, score });
+    if (!best || score > best.score) best = { t, feels, precip, uv, score };
+  }
+
+  const scroller = el('hourScroller');
+  scroller.innerHTML = '';
+  chips.forEach(c => {
+    const div = document.createElement('div');
+    div.className = 'hour-chip' + (c === best ? ' best' : '');
+    const hourLabel = c.t.toLocaleTimeString([], { hour: 'numeric' });
+    div.innerHTML = `<div class="h-time">${hourLabel}</div><div class="h-temp">${fmtTemp(c.feels)}°</div><div>${c.precip}%</div>`;
+    scroller.appendChild(div);
+  });
+
+  if (best){
+    const hourLabel = best.t.toLocaleTimeString([], { hour: 'numeric' });
+    el('walkHeadline').textContent = `Best window: around ${hourLabel}`;
+    el('walkDetail').textContent = `Feels like ${fmtTemp(best.feels)}°, UV ${best.uv.toFixed(1)}, ${best.precip}% chance of rain. Scored on comfort, UV, and rain across daylight hours.`;
+  } else {
+    el('walkHeadline').textContent = 'No great window in the next 12 hours';
+    el('walkDetail').textContent = 'Conditions look rough across the board right now.';
+  }
+}
+
+// Kick off: try geolocation first
+useMyLocation();
+</script>
+</body>
+</html>
