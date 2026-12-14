@@ -192,6 +192,8 @@
   }
   .badge.warn{ background:var(--amber-soft); color:var(--amber); }
   .badge.ok{ background:var(--teal-soft); color:var(--teal); }
+  .later-note{ margin-top:8px; color:var(--ink); }
+  .later-note .badge{ margin:0 4px 0 0; }
 
   .hour-scroller{
     display:flex;
@@ -221,6 +223,17 @@
   .hour-chip .h-time{ font-size:0.7rem; }
   .hour-chip .h-temp{ font-size:0.95rem; color:var(--ink); font-weight:600; margin:2px 0; }
   .hour-chip.best .h-temp{ color:var(--teal); }
+  .hour-chip .best-tag{
+    margin-top:4px;
+    font-size:0.62rem;
+    font-weight:700;
+    letter-spacing:0.04em;
+    text-transform:uppercase;
+    color:#fff;
+    background:var(--teal);
+    border-radius:6px;
+    padding:1px 4px;
+  }
 
   footer{
     margin-top:22px;
@@ -285,7 +298,7 @@
     </section>
 
     <section class="need">
-      <div class="need-label">BEST TIME FOR A WALK — TODAY</div>
+      <div class="need-label" id="walkLabel">BEST TIME FOR A WALK — TODAY</div>
       <div class="need-row">
         <div class="need-icon" id="walkIcon">🚶</div>
         <div>
@@ -323,14 +336,24 @@ function setUnit(u){
   unit = u;
   el('unitF').classList.toggle('active', u === 'F');
   el('unitC').classList.toggle('active', u === 'C');
+  // remember the choice for the next visit
+  try { localStorage.setItem('fieldWeatherUnit', u); } catch (e) {}
   if (lastData) render(lastData);
 }
+
+// load the saved unit (if any) when the page opens
+try {
+  const saved = localStorage.getItem('fieldWeatherUnit');
+  if (saved === 'F' || saved === 'C') setUnit(saved);
+} catch (e) {}
 
 function cToF(c){ return c * 9/5 + 32; }
 function fmtTemp(c){
   const v = unit === 'F' ? cToF(c) : c;
   return Math.round(v);
 }
+// temperature with its unit, e.g. "47°F", so every number shows which unit it is in
+function fmtDeg(c){ return `${fmtTemp(c)}°${unit}`; }
 
 function setStatus(msg, show){
   el('statusLine').style.display = show ? 'block' : 'none';
@@ -413,8 +436,8 @@ async function loadWeather(lat, lon){
     if (!r.ok) throw new Error('bad response');
     const data = await r.json();
     lastData = data;
+    setStatus('', false); // show the app first so layout (e.g. scrolling the hour strip) works
     render(data);
-    setStatus('', false);
   } catch(e){
     setStatus('Could not load weather. Check your connection and try again.', true);
   }
@@ -426,11 +449,11 @@ function render(data){
 
   el('tempNum').innerHTML = `${fmtTemp(cur.temperature_2m)}<sup id="tempUnit">°${unit}</sup>`;
   el('conditionText').textContent = `${condIcon} ${condText}`;
-  el('feelsLike').textContent = `Feels like ${fmtTemp(cur.apparent_temperature)}°`;
+  el('feelsLike').textContent = `Feels like ${fmtDeg(cur.apparent_temperature)}`;
 
   const todayHi = data.daily.temperature_2m_max[0];
   const todayLo = data.daily.temperature_2m_min[0];
-  el('hiLo').textContent = `High ${fmtTemp(todayHi)}° / Low ${fmtTemp(todayLo)}°`;
+  el('hiLo').textContent = `High ${fmtDeg(todayHi)} / Low ${fmtDeg(todayLo)}`;
 
   renderUmbrella(data);
   renderOutfit(cur, data);
@@ -473,66 +496,106 @@ function renderOutfit(cur, data){
   if (idx < 0) idx = 0;
   const soonWet = data.hourly.weather_code.slice(idx, idx + 3).some(isWetCode);
 
-  let icon, headline;
-  if (feelsC < 0){ icon = '🧣'; headline = 'Heavy coat, hat, and gloves'; }
-  else if (feelsC < 8){ icon = '🧥'; headline = 'Warm coat, layer underneath'; }
-  else if (feelsC < 15){ icon = '👕'; headline = 'Light jacket or hoodie'; }
-  else if (feelsC < 23){ icon = '👕'; headline = 'T-shirt is fine, maybe a light layer'; }
-  else { icon = '🩳'; headline = 'T-shirt and shorts weather'; }
+  // clothing bands, coldest (0) to warmest (4)
+  const bands = [
+    { max: 0,        icon: '🧣', headline: 'Heavy coat, hat, and gloves' },
+    { max: 8,        icon: '🧥', headline: 'Warm coat, layer underneath' },
+    { max: 15,       icon: '👕', headline: 'Light jacket or hoodie' },
+    { max: 23,       icon: '👕', headline: 'T-shirt is fine, maybe a light layer' },
+    { max: Infinity, icon: '🩳', headline: 'T-shirt and shorts weather' },
+  ];
+  const bandOf = c => bands.findIndex(b => c < b.max);
 
+  const nowBand = bandOf(feelsC);
+  let headline = bands[nowBand].headline;
   if (soonWet) headline += ' — grab a rain jacket too';
 
-  el('outfitIcon').textContent = icon;
+  el('outfitIcon').textContent = bands[nowBand].icon;
   el('outfitHeadline').textContent = headline;
-  el('outfitDetail').textContent = `Feels like ${fmtTemp(feelsC)}° right now — clothing call is based on that, not the raw temperature.`;
+
+  // Look ahead: will it feel noticeably colder later? (next 6 hours)
+  const ahead = [];
+  for (let i = idx; i < Math.min(idx + 6, times.length); i++){
+    ahead.push({ t: times[i], c: data.hourly.apparent_temperature[i] });
+  }
+  const coldest = ahead.reduce((a, b) => (b.c < a.c ? b : a), { t: now, c: feelsC });
+  const later = coldest.t.toLocaleTimeString([], { hour: 'numeric' });
+
+  let laterNote = '';
+  if (bandOf(coldest.c) < nowBand){
+    laterNote = `Getting colder: feels like ${fmtDeg(coldest.c)} by ${later}. If you'll be out then, dress for that: ${bands[bandOf(coldest.c)].headline.toLowerCase()}.`;
+  } else if (feelsC - coldest.c >= 4){
+    laterNote = `Getting colder: feels like ${fmtDeg(coldest.c)} by ${later}. Bring an extra layer if you'll be out then.`;
+  }
+
+  el('outfitDetail').innerHTML =
+    `Feels like ${fmtDeg(feelsC)} right now — clothing call is based on that, not the raw temperature.` +
+    (laterNote ? `<div class="later-note"><span class="badge warn">Later</span> ${laterNote}</div>` : '');
 }
 
-// Custom need 2: best time to go for a walk today
+// Custom need 2: best time to go for a walk.
+// Only daylight hours are recommended. If today's daylight is over,
+// say so plainly and recommend tomorrow's best daylight hour instead.
 function renderWalk(data){
   const now = new Date();
   const times = data.hourly.time.map(t => new Date(t));
-  let startIdx = times.findIndex(t => t >= now);
-  if (startIdx < 0) startIdx = 0;
+  const fmtHour = t => t.toLocaleTimeString([], { hour: 'numeric' });
 
-  const sunrise = new Date(data.daily.sunrise[0]);
-  const sunset = new Date(data.daily.sunset[0]);
-  const windowEnd = Math.min(startIdx + 12, times.length);
-
-  let best = null;
-  const chips = [];
-
-  for (let i = startIdx; i < windowEnd; i++){
-    const t = times[i];
-    const feels = data.hourly.apparent_temperature[i];
-    const precip = data.hourly.precipitation_probability[i];
-    const uv = data.hourly.uv_index[i];
-    const daylight = t >= sunrise && t <= sunset;
-
-    // comfort score: closer to ~19C feels-like is best, penalize rain chance and high UV
-    const score = -Math.abs(feels - 19) - precip * 0.12 - uv * 1.2 - (daylight ? 0 : 6);
-
-    chips.push({ t, feels, precip, uv, score });
-    if (!best || score > best.score) best = { t, feels, precip, uv, score };
+  // Daylight hours still ahead on a given day (0 = today, 1 = tomorrow)
+  function daylightIdx(day){
+    const sunrise = new Date(data.daily.sunrise[day]);
+    const sunset = new Date(data.daily.sunset[day]);
+    const out = [];
+    times.forEach((t, i) => {
+      // count an hour if it starts within daylight and hasn't fully passed
+      if (t >= sunrise && t < sunset && t.getTime() + 3600e3 > now.getTime()) out.push(i);
+    });
+    return out;
   }
+
+  let day = 0;
+  let hours = daylightIdx(0);
+  if (!hours.length && data.daily.sunrise.length > 1){ day = 1; hours = daylightIdx(1); }
 
   const scroller = el('hourScroller');
   scroller.innerHTML = '';
+  el('walkLabel').textContent = day === 0 ? 'BEST TIME FOR A WALK — TODAY' : 'BEST TIME FOR A WALK — TOMORROW';
+
+  if (!hours.length){
+    el('walkHeadline').textContent = 'No daylight hours to recommend';
+    el('walkDetail').textContent = 'Check back in the morning.';
+    return;
+  }
+
+  // comfort score: closer to ~19C feels-like is best, penalize rain chance and high UV
+  const chips = hours.map(i => {
+    const feels = data.hourly.apparent_temperature[i];
+    const precip = data.hourly.precipitation_probability[i];
+    const uv = data.hourly.uv_index[i];
+    return { i, t: times[i], feels, precip, uv, score: -Math.abs(feels - 19) - precip * 0.12 - uv * 1.2 };
+  });
+  const best = chips.reduce((a, b) => (b.score > a.score ? b : a));
+
+  let bestDiv = null;
   chips.forEach(c => {
     const div = document.createElement('div');
-    div.className = 'hour-chip' + (c === best ? ' best' : '');
-    const hourLabel = c.t.toLocaleTimeString([], { hour: 'numeric' });
-    div.innerHTML = `<div class="h-time">${hourLabel}</div><div class="h-temp">${fmtTemp(c.feels)}°</div><div>${c.precip}%</div>`;
+    const isBest = c.i === best.i;
+    div.className = 'hour-chip' + (isBest ? ' best' : '');
+    div.innerHTML = `<div class="h-time">${fmtHour(c.t)}</div><div class="h-temp">${fmtDeg(c.feels)}</div><div>${c.precip}%</div>` +
+      (isBest ? `<div class="best-tag">Best</div>` : '');
+    if (isBest) bestDiv = div;
     scroller.appendChild(div);
   });
-
-  if (best){
-    const hourLabel = best.t.toLocaleTimeString([], { hour: 'numeric' });
-    el('walkHeadline').textContent = `Best window: around ${hourLabel}`;
-    el('walkDetail').textContent = `Feels like ${fmtTemp(best.feels)}°, UV ${best.uv.toFixed(1)}, ${best.precip}% chance of rain. Scored on comfort, UV, and rain across daylight hours.`;
-  } else {
-    el('walkHeadline').textContent = 'No great window in the next 12 hours';
-    el('walkDetail').textContent = 'Conditions look rough across the board right now.';
+  // bring the recommended hour into view inside the strip
+  if (bestDiv){
+    const target = bestDiv.offsetLeft - scroller.offsetLeft - (scroller.clientWidth - bestDiv.offsetWidth) / 2;
+    scroller.scrollLeft = Math.max(0, target);
   }
+
+  const when = day === 0 ? '' : 'tomorrow ';
+  el('walkHeadline').textContent = `Best window: ${when}around ${fmtHour(best.t)}`;
+  const intro = day === 0 ? '' : "Daylight's over for today, so here's tomorrow. ";
+  el('walkDetail').textContent = `${intro}Feels like ${fmtDeg(best.feels)}, UV ${best.uv.toFixed(1)}, ${best.precip}% chance of rain. Only daylight hours are considered.`;
 }
 
 // Kick off: try geolocation first
